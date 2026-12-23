@@ -529,6 +529,31 @@
   .map-btn::after { content: "↗"; color: rgba(255, 255, 255, .85); font-weight: 700; }
   .map-btn:active { opacity: .85; }
 
+  .detail-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-top: 11px;
+  }
+  .detail-actions .map-btn { margin-top: 0; }
+  @media (min-width: 420px) {
+    .detail-actions { grid-template-columns: 1fr 1fr; }
+  }
+  .blog-btn {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px;
+    text-decoration: none;
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    padding: 12px 15px;
+    color: var(--accent-2);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .blog-btn::after { content: "↗"; color: var(--muted); font-weight: 700; }
+  .blog-btn:active { opacity: .85; }
+
   .empty {
     text-align: center;
     color: var(--muted);
@@ -898,6 +923,12 @@
     return '<span class="review-badge">💬 리뷰 ' + esc(label) + '</span>';
   }
 
+  // 네이버 블로그 검색: "장소명 후기"
+  function naverBlogUrl(x) {
+    var q = String((x && x.name) || '') + ' 후기';
+    return 'https://search.naver.com/search.naver?where=blog&query=' + encodeURIComponent(q);
+  }
+
   function renderHeader() {
     var d = S.data;
     if (!d) return;
@@ -1001,7 +1032,10 @@
           reviewRow +
           detailRow('확인일', x.verifiedDate || '') +
         '</div>' +
-        '<a class="map-btn" href="' + esc(x.mapUrl) + '" rel="noopener">지도 · 길찾기 열기</a>' +
+        '<div class="detail-actions">' +
+          '<a class="map-btn" href="' + esc(x.mapUrl) + '" rel="noopener">지도 · 길찾기 열기</a>' +
+          '<a class="blog-btn" href="' + esc(naverBlogUrl(x)) + '" rel="noopener" aria-label="네이버 블로그에서 ' + esc(x.name) + ' 후기 검색">📝 네이버 블로그 후기</a>' +
+        '</div>' +
       '</div>' +
     '</article>';
   }
@@ -1176,8 +1210,8 @@
       toggleFav(favBtn.getAttribute('data-fav'));
       return;
     }
-    if (e.target.closest && e.target.closest('a.map-btn')) {
-      return; // 지도 버튼은 기본 링크 동작(외부 브라우저)에 맡김
+    if (e.target.closest && e.target.closest('a.map-btn, a.blog-btn')) {
+      return; // 지도·블로그 버튼은 기본 링크 동작(외부 브라우저)에 맡김
     }
     var card = e.target.closest ? e.target.closest('.card') : null;
     if (card) toggleExpand(card);
