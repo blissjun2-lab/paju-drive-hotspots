@@ -27,7 +27,9 @@
 - **검색**: 장소명 · 지역 · 주소 · 태그 · 키워드 (예: 호수, 바다, 갈비)
 - **정렬**: 가까운순 / 핫한순 / 평점순 / 리뷰많은순 (Google·Kakao 지도 리뷰·댓글 수 기준, 실시간 방문자 수 아님)
 - **찜(♥)**: 카드의 하트를 눌러 기기에 저장 (`localStorage`, 앱을 다시 열어도 유지)
-- **카드 상세**: 핫한 이유 · 주소 · 영업시간 · 주차 · 평점 · 리뷰·댓글 수 · 확인일, **지도 · 길찾기 열기**(카카오맵)와 **📝 네이버 블로그 후기**(‘장소명 후기’ 블로그 검색) 버튼(기본 브라우저로 열림)
+- **카드 상세**: 핫한 이유 · 주소 · 영업시간 · 주차 · 평점 · 리뷰·댓글 수 · 확인일, **🧭 카카오내비 길안내**와 **📝 네이버 블로그 후기**(‘장소명 후기’ 블로그 검색) 버튼
+  - **🧭 카카오내비 길안내**: 장소 좌표(WGS84 위도·경도)로 카카오내비 앱에 목적지를 넘깁니다. Android 앱은 `kakaonavi://navigate` 딥링크로 카카오내비 앱을 바로 실행하고, 카카오내비가 설치되어 있지 않거나 실행할 수 없으면 카카오맵 공식 길찾기(`https://map.kakao.com/link/to/이름,위도,경도`)로 자동 폴백합니다. 아이폰 웹앱·PC에서는 카카오맵 공식 길찾기 링크로 연결됩니다.
+  - **📝 네이버 블로그 후기**: 기본 브라우저로 네이버 블로그 검색을 엽니다.
 - **배지**: `🔥 HOT`, 카테고리 색상 배지, `💬 리뷰 X,XXX건`(없으면 `리뷰 미확인`), 주차 가능 여부, 영업시간
 - **새로고침**: GitHub raw의 `data/hotspots.json`을 내려받아 앱 재설치 없이 최신 데이터 표시.
   네트워크가 없거나 실패하면 앱에 내장된 `assets/hotspots.json` 데이터로 자동 대체됩니다.
@@ -53,7 +55,7 @@ python3 tools/sync_assets.py
 data/hotspots.json                       # 단일 데이터 원본 (앱 새로고침 시 내려받는 파일)
 app/src/main/
   AndroidManifest.xml
-  java/kr/paju/drive/hotspots/MainActivity.kt   # WebView 호스트 (외부 링크는 기본 브라우저로)
+  java/kr/paju/drive/hotspots/MainActivity.kt   # WebView 호스트 (카카오내비 딥링크 실행·카카오맵 폴백, 외부 링크는 기본 브라우저로)
   assets/index.html                      # 앱 UI (단일 HTML/CSS/JS)
   assets/hotspots.json                   # 내장 데이터 사본 (sync_assets.py로 생성)
   assets/hotspots.js                     # 내장 데이터 (script 태그로 로드)
@@ -65,7 +67,7 @@ tools/sync_assets.py                     # data/hotspots.json -> assets + docs �
 .github/workflows/build-apk.yml          # APK 빌드 + Release 자동 게시 (GitHub 웹에서 추가)
 ```
 
-빌드 설정: Java 17 · Gradle 8.7 · Android Gradle Plugin 8.5.2 · Kotlin 1.9.24 · compileSdk/targetSdk 34 · minSdk 24
+빌드 설정: Java 17 · Gradle 8.7 · Android Gradle Plugin 8.5.2 · Kotlin 1.9.24 · compileSdk/targetSdk 34 · minSdk 24 · 버전 1.2.0 (versionCode 3)
 
 ## 데이터 출처·기준
 

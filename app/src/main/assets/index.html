@@ -921,6 +921,59 @@
     return 'https://search.naver.com/search.naver?where=blog&query=' + encodeURIComponent(q);
   }
 
+  // WGS84 좌표 검증: 위도(lat)·경도(lng)가 유효한 숫자일 때만 반환
+  function coordOf(x) {
+    if (!x || x.lat == null || x.lat === '' || x.lng == null || x.lng === '') return null;
+    var lat = Number(x.lat), lng = Number(x.lng);
+    if (!isFinite(lat) || !isFinite(lng)) return null;
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+    return { lat: lat, lng: lng };
+  }
+
+  // 카카오맵 공식 길찾기 링크: https://map.kakao.com/link/to/{이름},{위도},{경도}
+  // (모바일에서는 카카오맵 앱이 있으면 앱 길찾기로, 없으면 카카오맵 모바일웹 길찾기로 연결)
+  function kakaoMapRouteUrl(x) {
+    var c = coordOf(x);
+    if (!c) return (x && x.mapUrl) ? x.mapUrl : 'https://map.kakao.com/link/search/' + encodeURIComponent(String((x && x.name) || ''));
+    return 'https://map.kakao.com/link/to/' + encodeURIComponent(String((x && x.name) || '목적지')) + ',' + c.lat + ',' + c.lng;
+  }
+
+  // 카카오내비 앱 딥링크: kakaonavi://navigate?name={이름}&x={경도}&y={위도}&coord_type=wgs84
+  // (카카오내비 스킴 규칙상 x = 경도(lng), y = 위도(lat))
+  function kakaoNaviUrl(x) {
+    var c = coordOf(x);
+    if (!c) return kakaoMapRouteUrl(x);
+    return 'kakaonavi://navigate?name=' + encodeURIComponent(String((x && x.name) || '목적지')) +
+      '&x=' + c.lng + '&y=' + c.lat + '&coord_type=wgs84';
+  }
+
+  // 안드로이드 모바일 브라우저용 intent:// 링크(카카오내비 미설치 시 browser_fallback_url로 카카오맵 길찾기 열기)
+  function kakaoNaviIntentUrl(x) {
+    var c = coordOf(x);
+    if (!c) return kakaoMapRouteUrl(x);
+    var query = 'name=' + encodeURIComponent(String((x && x.name) || '목적지')) +
+      '&x=' + c.lng + '&y=' + c.lat + '&coord_type=wgs84';
+    return 'intent://navigate?' + query +
+      '#Intent;scheme=kakaonavi;package=com.locnall.KimGiSa;S.browser_fallback_url=' +
+      encodeURIComponent(kakaoMapRouteUrl(x)) + ';end';
+  }
+
+  // 환경별 길안내 링크
+  // - Android 앱(WebView, file://): kakaonavi:// 딥링크 → MainActivity가 카카오내비 앱 실행, 미설치·실행 불가 시 카카오맵 길찾기로 폴백
+  // - Android 모바일 브라우저(http/https): intent:// → 카카오내비 앱 실행, 미설치 시 카카오맵 길찾기로 폴백
+  // - iOS(사파리)·PC: 카카오맵 공식 길찾기 링크(앱/웹 모두 안전하게 열림)
+  function naviHref(x) {
+    var proto = '';
+    try { proto = String(window.location.protocol || ''); } catch (e) { proto = ''; }
+    if (proto === 'file:') return kakaoNaviUrl(x);
+    if (proto === 'http:' || proto === 'https:') {
+      var ua = '';
+      try { ua = String(window.navigator.userAgent || ''); } catch (e) { ua = ''; }
+      if (ua.indexOf('Android') >= 0 && coordOf(x)) return kakaoNaviIntentUrl(x);
+    }
+    return kakaoMapRouteUrl(x);
+  }
+
   function renderHeader() {
     var d = S.data;
     if (!d) return;
@@ -1025,7 +1078,7 @@
           detailRow('확인일', x.verifiedDate || '') +
         '</div>' +
         '<div class="detail-actions">' +
-          '<a class="map-btn" href="' + esc(x.mapUrl) + '" rel="noopener">지도 · 길찾기 열기</a>' +
+          '<a class="map-btn navi-btn" href="' + esc(naviHref(x)) + '" rel="noopener" aria-label="카카오내비로 ' + esc(x.name) + ' 길안내">🧭 카카오내비 길안내</a>' +
           '<a class="blog-btn" href="' + esc(naverBlogUrl(x)) + '" rel="noopener" aria-label="네이버 블로그에서 ' + esc(x.name) + ' 후기 검색">📝 네이버 블로그 후기</a>' +
         '</div>' +
       '</div>' +
@@ -1203,7 +1256,7 @@
       return;
     }
     if (e.target.closest && e.target.closest('a.map-btn, a.blog-btn')) {
-      return; // 지도·블로그 버튼은 기본 링크 동작(외부 브라우저)에 맡김
+      return; // 카카오내비·블로그 버튼은 링크 동작에 맡김(카드가 접히지 않게)
     }
     var card = e.target.closest ? e.target.closest('.card') : null;
     if (card) toggleExpand(card);
