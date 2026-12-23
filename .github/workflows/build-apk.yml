@@ -1,0 +1,73 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android SDK packages
+        run: |
+          (yes || true) | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Sync data/hotspots.json to app assets
+        run: python3 tools/sync_assets.py
+
+      - name: Build debug APK
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK file
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk paju-drive-hotspots.apk
+          ls -lh paju-drive-hotspots.apk
+          sha256sum paju-drive-hotspots.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: paju-drive-hotspots-apk
+          path: paju-drive-hotspots.apk
+          if-no-files-found: error
+
+      - name: Publish / update GitHub Release (latest)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "🚗 파주 드라이브 핫플 (최신 APK)"
+          body: |
+            파주 출발 요즘 핫한 드라이브·나들이 명소를 매일 확인하는 Android APK입니다.
+
+            - 설치: 아래 **paju-drive-hotspots.apk**를 눌러 내려받은 뒤 설치하세요. (Android 설정에서 "출처를 알 수 없는 앱 설치 허용" 필요)
+            - 앱 안의 **새로고침** 버튼이 GitHub의 `data/hotspots.json` 최신 데이터를 바로 받아옵니다.
+            - 필터: 이동시간(전체 / 30분 이내 / 1시간 이내 / 1시간반 이내 / 2시간 이상) · 카테고리(뷰 카페 / 맛집 / 자연·드라이브 / 야경·산책 / 전시·체험)
+            - 검색 · 찜(♥, 기기에 저장) · 주차/영업시간 배지 · 카카오맵 길찾기 버튼
+            - 이동시간은 파주시청 출발 자동차 기준(TMAP 주말 낮 예측)입니다.
+          files: paju-drive-hotspots.apk
+          overwrite_files: true
+          make_latest: true
