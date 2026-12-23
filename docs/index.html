@@ -304,7 +304,7 @@
   .sort-row { margin-top: 8px; }
   .sort-group {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 5px;
     background: var(--surface);
     border: 1px solid var(--line);
@@ -315,11 +315,12 @@
     border: 0;
     background: transparent;
     color: var(--text-2);
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
-    padding: 8px 4px;
+    padding: 8px 2px;
     border-radius: 10px;
     cursor: pointer;
+    white-space: nowrap;
     transition: background .15s, color .15s;
   }
   .sort-group button.active {
@@ -327,6 +328,13 @@
     color: var(--accent-2);
     font-weight: 700;
   }
+  .sort-note {
+    margin: 6px 3px 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .sort-note b { color: var(--text-2); font-weight: 600; }
 
   .result-line {
     display: flex;
@@ -416,6 +424,23 @@
   }
   .c-sub .rating { color: #B45309; font-weight: 700; }
   @media (prefers-color-scheme: dark) { .c-sub .rating { color: #FBBF75; } }
+  .review-badge {
+    display: inline-flex; align-items: center;
+    border-radius: 8px;
+    padding: 2px 7px 3px;
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    background: var(--indigo-soft);
+    color: var(--indigo);
+    flex: none;
+    white-space: nowrap;
+  }
+  .review-badge.unknown {
+    background: var(--gray-bg);
+    color: var(--gray-fg);
+    font-weight: 600;
+  }
 
   .drive-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
   .drive-pill {
@@ -486,7 +511,7 @@
     font-size: 12.5px;
   }
   .detail-row:last-child { border-bottom: 0; }
-  .detail-k { flex: none; width: 62px; color: var(--muted); font-weight: 600; font-size: 11.5px; padding-top: 1px; }
+  .detail-k { flex: none; width: 78px; color: var(--muted); font-weight: 600; font-size: 11.5px; padding-top: 1px; }
   .detail-v { color: var(--text-2); min-width: 0; }
   .map-btn {
     display: flex; align-items: center; justify-content: space-between;
@@ -602,7 +627,9 @@
           <button type="button" data-sort="near" class="active">가까운순</button>
           <button type="button" data-sort="hot">핫한순</button>
           <button type="button" data-sort="rating">평점순</button>
+          <button type="button" data-sort="reviews">리뷰많은순</button>
         </div>
+        <div class="sort-note" id="sortNote">리뷰많은순은 Google·Kakao 지도에 표시된 <b>리뷰·댓글 수</b>가 많은 순입니다. (실시간 방문자 수 아님)</div>
       </div>
       <div class="result-line">
         <span id="resultCount">–</span>
@@ -805,6 +832,17 @@
         if (ca !== cb) return cb - ca;
         return (Number(a.driveMinutes) - Number(b.driveMinutes));
       }
+      if (mode === 'reviews') {
+        // 리뷰많은순: Google·Kakao 지도 리뷰·댓글 수 내림차순 → 평점 내림차순 → 이동시간 오름차순
+        var va = reviewCountOf(a) || 0, vb = reviewCountOf(b) || 0;
+        if (va !== vb) return vb - va;
+        var r1 = ratingValue(a), r2 = ratingValue(b);
+        var qa = r1 == null ? -1 : r1, qb = r2 == null ? -1 : r2;
+        if (qa !== qb) return qb - qa;
+        var d1 = Number(a.driveMinutes), d2 = Number(b.driveMinutes);
+        if (d1 !== d2) return d1 - d2;
+        return String(a.name).localeCompare(String(b.name), 'ko');
+      }
       // near (기본): 가까운 순 → 핫한 순 → 평점 순
       var ma = Number(a.driveMinutes), mb = Number(b.driveMinutes);
       if (ma !== mb) return ma - mb;
@@ -826,11 +864,38 @@
 
   /* ---------------- 렌더링 ---------------- */
 
-  function stars(x) {
-    if (x.rating == null) return '';
-    var r = Number(x.rating).toFixed(1);
-    var c = x.reviewCount ? ' (' + Number(x.reviewCount).toLocaleString('ko-KR') + ')' : '';
-    return '★ ' + r + c;
+  function ratingValue(x) {
+    if (x.rating == null || x.rating === '') return null;
+    var r = Number(x.rating);
+    return isFinite(r) ? r : null;
+  }
+
+  // 리뷰·댓글 수(Google Maps·Kakao Map 표시값). 없거나 0 이하면 null → '리뷰 미확인'.
+  function reviewCountOf(x) {
+    if (x.reviewCount == null || x.reviewCount === '') return null;
+    var n = Number(x.reviewCount);
+    return (isFinite(n) && n > 0) ? Math.round(n) : null;
+  }
+
+  function formatCount(n) {
+    var s = String(Math.round(Number(n)));
+    var out = '';
+    while (s.length > 3) {
+      out = ',' + s.slice(-3) + out;
+      s = s.slice(0, -3);
+    }
+    return s + out;
+  }
+
+  function reviewCountLabel(x) {
+    var n = reviewCountOf(x);
+    return n == null ? null : formatCount(n) + '건';
+  }
+
+  function reviewBadge(x) {
+    var label = reviewCountLabel(x);
+    if (label == null) return '<span class="review-badge unknown">💬 리뷰 미확인</span>';
+    return '<span class="review-badge">💬 리뷰 ' + esc(label) + '</span>';
   }
 
   function renderHeader() {
@@ -849,7 +914,7 @@
     var fn = $('footnote');
     if (fn) {
       fn.innerHTML = '※ <b>이동시간</b>은 ' + esc(m.homeBase || '파주시청') + ' 출발 자동차 기준(' + esc(m.driveBasis || '') + ')이며 실제 교통 상황에 따라 달라질 수 있습니다. ' +
-        '영업시간·주차·휴무는 현장 사정에 따라 바뀔 수 있으니 방문 전 지도에서 확인하세요.<br>※ ' + esc(m.sourceNote || '');
+        '영업시간·주차·휴무는 현장 사정에 따라 바뀔 수 있으니 방문 전 지도에서 확인하세요.<br>※ <b>리뷰·댓글 수</b>는 Google Maps·Kakao Map에 표시된 리뷰·댓글 수(실시간 방문자 수 아님)이며 조회 시점에 따라 달라질 수 있습니다.<br>※ ' + esc(m.sourceNote || '');
     }
   }
 
@@ -891,9 +956,12 @@
     var bandKey = x.driveBand || bandOf(x.driveMinutes);
     var bandLabel = x.driveLabel || bandLabelOf(bandKey);
     var hot = x.isHot ? '<span class="hot-badge">🔥 HOT</span>' : '';
-    var st = stars(x);
+    var rv = ratingValue(x);
+    var ratingText = rv == null ? '' : rv.toFixed(1);
+    var cntLabel = reviewCountLabel(x);
     var tags = (x.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join('');
-    var ratingRow = st ? detailRow('평점', st.replace('★ ', '')) : '';
+    var ratingRow = rv == null ? '' : detailRow('평점', ratingText);
+    var reviewRow = detailRow('리뷰·댓글 수', cntLabel == null ? '미확인' : cntLabel + ' (Google·Kakao 지도)');
 
     return '<article class="card' + (open ? ' open' : '') + '" data-id="' + esc(x.id) + '">' +
       '<div class="c-top">' +
@@ -904,7 +972,8 @@
       '<h3 class="c-title">' + esc(x.name) + '</h3>' +
       '<div class="c-sub">' +
         '<span>' + esc(x.region) + '</span>' +
-        (st ? '<span aria-hidden="true">·</span><span class="rating">' + esc(st) + '</span>' : '') +
+        (rv != null ? '<span aria-hidden="true">·</span><span class="rating">★ ' + esc(ratingText) + '</span>' : '') +
+        reviewBadge(x) +
       '</div>' +
       '<div class="drive-row">' +
         '<span class="drive-pill">🚗 파주시청에서 ' + esc(x.driveMinutes) + '분</span>' +
@@ -929,6 +998,7 @@
           detailRow('주차', x.parking) +
           detailRow('이동시간', '파주시청 출발 자동차 약 ' + x.driveMinutes + '분 · ' + bandLabel) +
           ratingRow +
+          reviewRow +
           detailRow('확인일', x.verifiedDate || '') +
         '</div>' +
         '<a class="map-btn" href="' + esc(x.mapUrl) + '" rel="noopener">지도 · 길찾기 열기</a>' +
