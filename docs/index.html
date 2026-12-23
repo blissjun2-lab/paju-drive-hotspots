@@ -553,6 +553,12 @@
   }
   .blog-btn::after { content: "↗"; color: var(--muted); font-weight: 700; }
   .blog-btn:active { opacity: .85; }
+  .navi-note {
+    margin-top: 8px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
 
   .empty {
     text-align: center;
@@ -946,40 +952,119 @@
     return 'https://map.kakao.com/link/to/' + encodeURIComponent(String((x && x.name) || '목적지')) + ',' + c.lat + ',' + c.lng;
   }
 
-  // 카카오내비 앱 딥링크: kakaonavi://navigate?name={이름}&x={경도}&y={위도}&coord_type=wgs84
-  // (카카오내비 스킴 규칙상 x = 경도(lng), y = 위도(lat))
-  function kakaoNaviUrl(x) {
+  // 티맵 앱 딥링크 (Android): tmap://route?goalname={이름}&goalx={경도}&goaly={위도}
+  // (티맵 스킴 규칙상 goalx = 경도(lng), goaly = 위도(lat) · WGS84)
+  function tmapNaviUrl(x) {
     var c = coordOf(x);
     if (!c) return kakaoMapRouteUrl(x);
-    return 'kakaonavi://navigate?name=' + encodeURIComponent(String((x && x.name) || '목적지')) +
-      '&x=' + c.lng + '&y=' + c.lat + '&coord_type=wgs84';
+    return 'tmap://route?goalname=' + encodeURIComponent(String((x && x.name) || '목적지')) +
+      '&goalx=' + c.lng + '&goaly=' + c.lat;
   }
 
-  // 안드로이드 모바일 브라우저용 intent:// 링크(카카오내비 미설치 시 browser_fallback_url로 카카오맵 길찾기 열기)
-  function kakaoNaviIntentUrl(x) {
+  // 안드로이드 모바일 브라우저용 intent:// 링크(티맵 미설치 시 browser_fallback_url로 카카오맵 길찾기 열기)
+  function tmapNaviIntentUrl(x) {
     var c = coordOf(x);
     if (!c) return kakaoMapRouteUrl(x);
-    var query = 'name=' + encodeURIComponent(String((x && x.name) || '목적지')) +
-      '&x=' + c.lng + '&y=' + c.lat + '&coord_type=wgs84';
-    return 'intent://navigate?' + query +
-      '#Intent;scheme=kakaonavi;package=com.locnall.KimGiSa;S.browser_fallback_url=' +
+    var query = 'goalname=' + encodeURIComponent(String((x && x.name) || '목적지')) +
+      '&goalx=' + c.lng + '&goaly=' + c.lat;
+    return 'intent://route?' + query +
+      '#Intent;scheme=tmap;package=com.skt.tmap.ku;S.browser_fallback_url=' +
       encodeURIComponent(kakaoMapRouteUrl(x)) + ';end';
   }
 
-  // 환경별 길안내 링크
-  // - Android 앱(WebView, file://): kakaonavi:// 딥링크 → MainActivity가 카카오내비 앱 실행, 미설치·실행 불가 시 카카오맵 길찾기로 폴백
-  // - Android 모바일 브라우저(http/https): intent:// → 카카오내비 앱 실행, 미설치 시 카카오맵 길찾기로 폴백
-  // - iOS(사파리)·PC: 카카오맵 공식 길찾기 링크(앱/웹 모두 안전하게 열림)
-  function naviHref(x) {
+  // 현재 실행 환경: 'app'(Android WebView, file://) / 'android-browser'(http(s) + Android UA) / 'web'(iOS·PC)
+  function naviEnv() {
     var proto = '';
     try { proto = String(window.location.protocol || ''); } catch (e) { proto = ''; }
-    if (proto === 'file:') return kakaoNaviUrl(x);
+    if (proto === 'file:') return 'app';
     if (proto === 'http:' || proto === 'https:') {
       var ua = '';
       try { ua = String(window.navigator.userAgent || ''); } catch (e) { ua = ''; }
-      if (ua.indexOf('Android') >= 0 && coordOf(x)) return kakaoNaviIntentUrl(x);
+      if (ua.indexOf('Android') >= 0) return 'android-browser';
     }
+    return 'web';
+  }
+
+  // 환경별 길안내 링크 (v1.2.1: 카카오내비 → 티맵 직행)
+  // - Android 앱(WebView, file://): tmap:// 딥링크 → MainActivity가 티맵 앱 실행, 미설치·실행 불가 시 카카오맵 길찾기로 폴백
+  // - Android 모바일 브라우저(http/https): intent:// → 티맵 앱 실행, 미설치 시 카카오맵 길찾기로 폴백
+  // - iOS(사파리)·PC: 카카오맵 공식 길찾기 링크(앱/웹 모두 안전하게 열림)
+  function naviHref(x) {
+    var env = naviEnv();
+    if (env === 'app') return tmapNaviUrl(x);
+    if (env === 'android-browser' && coordOf(x)) return tmapNaviIntentUrl(x);
     return kakaoMapRouteUrl(x);
+  }
+
+  // 길안내 버튼 접근성 라벨 (환경에 따라 실제로 열리는 지도 앱을 안내)
+  function naviAriaLabel(x) {
+    var name = String((x && x.name) || '목적지');
+    var env = naviEnv();
+    if (env === 'app' || (env === 'android-browser' && coordOf(x))) return '티맵으로 ' + name + ' 길안내';
+    return '카카오맵으로 ' + name + ' 길안내';
+  }
+
+  // 길안내 버튼을 누르면 함께 복사할 목적지 텍스트 (주소 우선, 없으면 장소명)
+  function naviCopyText(x) {
+    if (!x) return '';
+    var t = x.address || x.name || '';
+    return String(t).trim();
+  }
+
+  function placeById(id) {
+    var list = places();
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i].id) === String(id)) return list[i];
+    }
+    return null;
+  }
+
+  // 클립보드 복사: Clipboard API 우선, 안 되면 execCommand('copy') 폴백. 성공 여부를 반환.
+  function copyTextToClipboard(text) {
+    var s = String(text == null ? '' : text);
+    if (!s) return false;
+    try {
+      if (window.navigator && window.navigator.clipboard &&
+          typeof window.navigator.clipboard.writeText === 'function') {
+        var p = window.navigator.clipboard.writeText(s);
+        if (p && typeof p.catch === 'function') p.catch(function () { legacyCopyText(s); });
+        return true;
+      }
+    } catch (e) { /* 아래 execCommand 폴백 시도 */ }
+    return legacyCopyText(s);
+  }
+
+  function legacyCopyText(s) {
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = s;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '0';
+      ta.style.left = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try { ta.setSelectionRange(0, s.length); } catch (e1) { /* noop */ }
+      var ok = false;
+      try { ok = !!(document.execCommand && document.execCommand('copy')); } catch (e2) { ok = false; }
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  // 길안내 버튼 탭: 주소를 클립보드에 복사하고 성공했을 때만 토스트를 띄운다.
+  // 링크(tmap://) 이동은 기본 동작에 맡긴다.
+  function copyAddressForNavi(id) {
+    var x = placeById(id);
+    var text = naviCopyText(x);
+    if (!text) return false;
+    var ok = copyTextToClipboard(text);
+    if (ok) showToast('목적지 주소 복사됨', 'ok', 2200);
+    return ok;
   }
 
   function renderHeader() {
@@ -998,7 +1083,7 @@
     var fn = $('footnote');
     if (fn) {
       fn.innerHTML = '※ <b>이동시간</b>은 ' + esc(m.homeBase || '파주시청') + ' 출발 자동차 기준(' + esc(m.driveBasis || '') + ')이며 실제 교통 상황에 따라 달라질 수 있습니다. ' +
-        '영업시간·주차·휴무는 현장 사정에 따라 바뀔 수 있으니 방문 전 지도에서 확인하세요.<br>※ <b>리뷰·댓글 수</b>는 Google Maps·Kakao Map에 표시된 리뷰·댓글 수(실시간 방문자 수 아님)이며 조회 시점에 따라 달라질 수 있습니다.<br>※ ' + esc(m.sourceNote || '');
+        '영업시간·주차·휴무는 현장 사정에 따라 바뀔 수 있으니 방문 전 지도에서 확인하세요.<br>※ <b>길안내</b>는 티맵 앱으로 목적지를 바로 넘기고(미설치 시 카카오맵 길찾기로 연결), 버튼을 누르면 주소가 클립보드에 복사됩니다.<br>※ <b>리뷰·댓글 수</b>는 Google Maps·Kakao Map에 표시된 리뷰·댓글 수(실시간 방문자 수 아님)이며 조회 시점에 따라 달라질 수 있습니다.<br>※ ' + esc(m.sourceNote || '');
     }
   }
 
@@ -1086,9 +1171,10 @@
           detailRow('확인일', x.verifiedDate || '') +
         '</div>' +
         '<div class="detail-actions">' +
-          '<a class="map-btn navi-btn" href="' + esc(naviHref(x)) + '" rel="noopener" aria-label="카카오내비로 ' + esc(x.name) + ' 길안내">🧭 카카오내비 길안내</a>' +
+          '<a class="map-btn navi-btn" href="' + esc(naviHref(x)) + '" data-navi="' + esc(x.id) + '" rel="noopener" aria-label="' + esc(naviAriaLabel(x)) + '">🧭 티맵 길안내</a>' +
           '<a class="blog-btn" href="' + esc(naverBlogUrl(x)) + '" rel="noopener" aria-label="네이버 블로그에서 ' + esc(x.name) + ' 후기 검색">📝 네이버 블로그 후기</a>' +
         '</div>' +
+        '<div class="navi-note">길안내를 누르면 티맵 앱으로 바로 안내하고 주소도 클립보드에 복사합니다. (티맵 미설치 시 카카오맵 길찾기로 연결)</div>' +
       '</div>' +
     '</article>';
   }
@@ -1264,7 +1350,10 @@
       return;
     }
     if (e.target.closest && e.target.closest('a.map-btn, a.blog-btn')) {
-      return; // 카카오내비·블로그 버튼은 링크 동작에 맡김(카드가 접히지 않게)
+      // 길안내 버튼: 주소 클립보드 복사(+토스트) 후 링크(tmap://) 이동은 기본 동작에 맡김
+      var naviBtn = e.target.closest('a.navi-btn');
+      if (naviBtn) copyAddressForNavi(naviBtn.getAttribute('data-navi'));
+      return; // 길안내·블로그 버튼은 링크 동작에 맡김(카드가 접히지 않게)
     }
     var card = e.target.closest ? e.target.closest('.card') : null;
     if (card) toggleExpand(card);
